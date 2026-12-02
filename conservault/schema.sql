@@ -93,3 +93,11 @@ CREATE TABLE IF NOT EXISTS scrub_member (
   length INTEGER NOT NULL, verdict TEXT CHECK(verdict IN ('verified','unhealthy','held')),
   inspected INTEGER, condition INTEGER REFERENCES condition(id), PRIMARY KEY(run,digest)
 ) STRICT;
+CREATE TABLE IF NOT EXISTS space_policy (
+  id INTEGER PRIMARY KEY CHECK(id=1),
+  capacity_bytes INTEGER CHECK(capacity_bytes IS NULL OR capacity_bytes>=0),
+  reserve_bytes INTEGER NOT NULL DEFAULT 0 CHECK(reserve_bytes>=0),
+  updated_at INTEGER NOT NULL,
+  updated_by TEXT NOT NULL REFERENCES staff(name),
+  note TEXT NOT NULL DEFAULT ''
+) STRICT;

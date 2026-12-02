@@ -4,7 +4,7 @@ from .. import codec as c
 from ..files import packaging, safeio
 from ..files.vault import PACKET_LIMIT
 from ..registry import audit
-from . import permissions
+from . import permissions, space
 
 
 def lookup(desk, code):
@@ -37,6 +37,14 @@ def prepare(desk, vault, actor, export_id):
     old = lookup(desk, export_id)
     packet, chosen = check_access(desk, actor, old)
     ready = packaging.bundle(packet, chosen, vault)
+    cache_name = vault.packet_name(export_id)
+    with vault.space("packets") as folder:
+        cache_present = safeio.exists_at(folder, cache_name)
+    # 交付包按 ZIP Stored 布局，长度在落盘前即可确定；已有缓存的恢复/重放不新增实物。
+    space.check_bytes(
+        desk, vault, 0 if cache_present else len(ready),
+        operation="export-prepare", subject=export_id,
+    )
     sampled = vault.cache_packet(export_id, ready)
     if old["state"] == "ready":
         c.required(sampled.digest == old["digest"] and sampled.size == old["length"], "packet_integrity",

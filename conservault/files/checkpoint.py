@@ -15,7 +15,7 @@ from ..registry import VERSION
 from . import manifest, safeio
 
 TABLES = ("item", "staff", "blob", "revision", "material", "packet", "export", "condition",
-          "audit", "handoff", "tray", "scrub", "scrub_member")
+          "audit", "handoff", "tray", "scrub", "scrub_member", "space_policy")
 MAX_INDEX = 128 * 1024 * 1024
 
 

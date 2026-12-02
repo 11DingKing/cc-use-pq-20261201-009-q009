@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from .. import codec as c
 from ..files import manifest
 from ..registry import audit
-from . import accessions, staff
+from . import accessions, space, staff
 
 MAX_OPEN = 20
 
@@ -52,6 +52,13 @@ def stage(desk, vault, actor, draft, document, files):
         digest = meta["digest"]
         stored = desk.row("SELECT held FROM blob WHERE digest=?", (digest,))
         c.required(not stored or not stored["held"], "blob_held", "来件内容已隔离", digest=digest)
+    # 写入前按实时实物与指纹去重做合成容量预留；不足则整批不写入、不登记。
+    space.check_digests(
+        desk, vault, [(meta["digest"], meta["length"]) for meta in document["files"]],
+        operation="stage", subject=draft,
+    )
+    for meta in document["files"]:
+        digest = meta["digest"]
         vault.store_blob(digest, files[meta["path"]].bytes_)
     desk.run(
         "INSERT INTO tray(id,item,parent,actor,fingerprint,spec,queued_at,state) VALUES (?,?,?,?,?,?,?,'queued')",

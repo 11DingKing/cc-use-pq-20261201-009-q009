@@ -3,7 +3,7 @@ from __future__ import annotations
 from .. import codec as c
 from ..files import manifest
 from ..registry import audit
-from . import staff
+from . import space, staff
 
 
 def item_record(desk, code):
@@ -94,6 +94,10 @@ def admit(desk, vault, actor, document, data):
     c.required(document["parent"] == record["head"], "stale_parent", "档案已经封存后续版本",
                current=record["head"])
     number = c.sequence(record["head"] + 1)
+    space.check_digests(
+        desk, vault, [(row["digest"], row["length"]) for row in document["files"]],
+        operation="intake", subject=identity,
+    )
     for row in document["files"]:
         reference = row["digest"]
         found = desk.row("SELECT * FROM blob WHERE digest=?", (reference,))

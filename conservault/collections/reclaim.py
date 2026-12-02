@@ -68,7 +68,15 @@ def discard(desk, vault, actor, requests):
     validated = []
     for candidate in workload:
         digest = candidate["digest"]
-        entry = blob_candidate(desk, vault, digest, retained)
+        try:
+            entry = blob_candidate(desk, vault, digest, retained)
+        except c.Error as exc:
+            # 候选在核对时已经不存在、类型不符或内容变化：不得沿用提交时的估算。
+            if exc.code in ("unsafe_path", "unsafe_file", "blob_integrity"):
+                raise c.Error("reclaim_changed",
+                              "待清理对象已经变化、已不存在、已入库或被待件引用",
+                              digest=digest) from None
+            raise
         c.required(entry is not None and entry["token"] == candidate["token"], "reclaim_changed",
                    "待清理对象已经变化、已入库或被待件引用", digest=digest)
         validated.append(entry)

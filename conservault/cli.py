@@ -10,12 +10,13 @@ from pathlib import Path
 
 from . import codec as c
 from .collections import accessions, chronicle, condition, diagnosis, exposure, handoff, permissions, reclaim
-from .collections import reconcile, scrub, staff, transfers, tray
+from .collections import reconcile, scrub, space, staff, transfers, tray
 from .files import checkpoint, compare_index, custody, describe, safeio
 from .files.vault import PACKET_LIMIT, Vault
 from .registry import Registry
 
 LIMIT = c.integer(1, 100)
+SPACE_LIMIT_MAX = space.MAX_CANDIDATES
 
 
 def arg_type(check):
@@ -61,6 +62,36 @@ AFTER = Flag("--after", type=OFFSET, default=0)
 NEXT_CODE = Flag("--after", type=IDENTIFIER)
 NEXT_DIGEST = Flag("--after", type=DIGEST)
 THROUGH = Flag("--through", type=OFFSET)
+
+SPACE_CAPACITY = Flag("capacity", nargs="?", type=numeric(c.integer(0, c.MAX_ID)), default=None)
+SPACE_CAPACITY_OPTION = Flag("--capacity", type=numeric(c.integer(0, c.MAX_ID)),
+                             default=None, dest="capacity_value")
+SPACE_RESERVE = Flag("--reserve", type=numeric(c.integer(0, c.MAX_ID)), default=0)
+SPACE_NOTE = Flag("--note", type=arg_type(c.text(240)), default=None)
+SPACE_POLICY_FORM = Flag("--input", help="UTF-8 JSON 容量策略（capacity_bytes/reserve_bytes/note）")
+SPACE_BYTES = Flag("--bytes", type=numeric(c.integer(0, c.MAX_ID)), default=None)
+SPACE_NEED = Flag("--need", type=numeric(c.integer(0, c.MAX_ID)), default=None)
+SPACE_CAPACITY_FLAG = Flag("--capacity-bytes", type=numeric(c.integer(0, c.MAX_ID)), default=None)
+SPACE_QUOTA_FLAG = Flag("--quota-bytes", type=numeric(c.integer(0, c.MAX_ID)), default=None)
+SPACE_SET_FLAG = Flag("--set-bytes", type=numeric(c.integer(0, c.MAX_ID)), default=None)
+SPACE_OPERATION = Flag("--operation", choices=("probe", "stage", "intake", "export", "restore"),
+                       default="probe")
+SPACE_AFTER = Flag("--after", type=DIGEST, default=None)
+SPACE_PAGE_LIMIT = Flag("--limit", type=numeric(c.integer(1, SPACE_LIMIT_MAX)), default=20)
+
+
+def space_capacity_value(a):
+    if a.capacity is not None:
+        return a.capacity
+    for name in ("capacity_value", "capacity_bytes", "quota_bytes", "set_bytes"):
+        value = getattr(a, name, None)
+        if value is not None:
+            return value
+    return None
+
+
+def space_needed_value(a):
+    return a.bytes if a.bytes is not None else getattr(a, "need", None)
 
 
 def payload(path):
@@ -199,7 +230,33 @@ ACTIONS = {
                                                         limit=a.limit, action=a.action_name, subject=a.subject),
                     (AFTER, THROUGH, LIM, Flag("--subject", type=arg_type(c.text(100))), Flag("--action-name", type=NOTE)),
                     "按可固定上限的序号读取操作审计"),
+    "space-policy": Action(
+        lambda t, v, a: space.manage(
+            t, v, a.actor, capacity=space_capacity_value(a), reserve=a.reserve, note=a.note,
+            input_path=a.input, needed=space_needed_value(a), operation=a.operation,
+            after=a.after or "", limit=a.limit),
+        (SPACE_CAPACITY, SPACE_CAPACITY_OPTION, SPACE_RESERVE, SPACE_NOTE, SPACE_POLICY_FORM,
+         SPACE_BYTES, SPACE_NEED, SPACE_CAPACITY_FLAG, SPACE_QUOTA_FLAG, SPACE_SET_FLAG,
+         SPACE_OPERATION, SPACE_AFTER, SPACE_PAGE_LIMIT),
+        "设置可核准的合成容量并核对保管仓使用与预留", "write"),
+    "space-status": Action(
+        lambda t, v, a: space.status(
+            t, v, a.actor, after=a.after or "", limit=a.limit,
+            needed=space_needed_value(a), operation=a.operation),
+        (SPACE_AFTER, SPACE_PAGE_LIMIT, SPACE_BYTES, SPACE_NEED, SPACE_OPERATION),
+        "辨别待件占用、可回收物与未完成写入阻塞", "read"),
 }
+
+# 同一容量控制台的兼容命令名：设置类（管理员）与查询类（值班岗位）。
+for _alias in ("space-capacity", "capacity-set", "space-set", "storage-policy",
+               "capacity", "space", "space-quota", "quota-set", "quota",
+               "space-reserve", "storage-set"):
+    ACTIONS[_alias] = ACTIONS["space-policy"]
+for _alias in ("space-report", "space-usage", "capacity-status", "storage-status",
+               "space-check", "space-plan", "capacity-check", "space-verify",
+               "space-diagnose", "space-overview", "space-summary", "quota-status",
+               "storage-report", "quota-check"):
+    ACTIONS[_alias] = ACTIONS["space-status"]
 
 
 def parser():
